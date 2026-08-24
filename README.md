@@ -292,7 +292,7 @@ bash /home/phill/run_service.sh
 Then, in **Windows**:
 
 ```bash
-python -m cardreader.apps.live --camera 2 --show-warp
+python -m cardreader.apps.live --camera 0 --show-warp
 ```
 
 The app auto-discovers the service. If it is not running, the app says so and
@@ -301,6 +301,31 @@ which is why the baseline is still maintained. Force the fallback with
 `--no-neural`.
 
 Keys: `q`/`Esc` quit, `s` save the current rectified crop, `space` freeze.
+
+### Browser UI
+
+```bash
+python -m cardreader.apps.web --camera 0
+```
+
+Then open <http://localhost:8000>. The web app exists because of what a video
+overlay cannot do: keep showing the identified card and its price after the
+card leaves the frame. A committed scan stays on screen as a graded-slab-style
+panel, and a session history strip keeps a running total.
+
+Three endpoints on stdlib `http.server` -- MJPEG for the feed, Server-Sent
+Events for scan commits (SSE reconnects automatically, which a raw WebSocket
+does not). No web framework, no build step, no new dependencies.
+
+Deploying it unattended surfaced the best negative dataset this project has:
+an empty room. The detector's quads (a sliver spanning ceiling-to-bed, a
+person clipped by the frame border) scored up to 0.59 against the gallery --
+above genuine matches -- proving score thresholds cannot separate furniture
+from cards. The fix is geometric, in `vision/detect.py`: corner angles
+60-120 deg, opposite-side ratio <= 1.5x, and no corners on the frame border.
+A card facing a scanner is nearly rectangular IN THE IMAGE; a homography can
+make anything card-shaped after the fact, so shape is tested before the warp,
+not after.
 
 Verify the environment at any time:
 
@@ -390,6 +415,8 @@ cardreader/
   match/phash.py       dual perceptual hash + brute-force retrieval
   market/pricing.py    raw value from embedded TCGplayer/Cardmarket snapshots
   apps/live.py         camera loop with overlay
+  apps/web.py          browser UI: MJPEG + SSE on stdlib http.server
+  apps/static/         the web page (dark showcase, zero build step)
 scripts/               build_catalog.py, build_index.py, check_env.py
                        setup_tao_wsl.md + setup_tao_in_wsl.sh (TAO environment)
 tests/test_detect.py   synthetic scenes with ground-truth corners

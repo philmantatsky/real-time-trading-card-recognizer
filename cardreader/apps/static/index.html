@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card Reader</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ---------------------------------------------------------------- tokens
+   The dark of a card-shop display case after hours: near-black case,
+   blue-grey felt, warm brass lighting. Iridescence (--holo-*) is spent in
+   exactly one place: the sheen on a freshly graded slab. */
+:root {
+  --case:  #0f141b;
+  --felt:  #161d26;
+  --edge:  #232c38;
+  --brass: #c9a468;
+  --brass-dim: #8a7350;
+  --ink:   #eae5d9;
+  --dim:   #77808e;
+  --label: #f2efe6;   /* cert label paper */
+  --label-ink: #191d24;
+  --warn:  #e0a458;
+  --ok:    #7fc98a;
+  --holo-1:#6ee7ff; --holo-2:#a78bfa; --holo-3:#5eead4;
+  --disp: "Bricolage Grotesque", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--case);
+  color: var(--ink);
+  font-family: var(--disp);
+  display: flex; flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ---------------------------------------------------------------- header */
+header {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding: 18px 28px 14px;
+  border-bottom: 1px solid var(--edge);
+}
+.wordmark .eyebrow {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .18em;
+  color: var(--brass); text-transform: uppercase;
+}
+.wordmark h1 {
+  font-size: 26px; font-weight: 700; letter-spacing: -.01em; margin-top: 2px;
+}
+.session { text-align: right; }
+.session .eyebrow {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .18em;
+  color: var(--dim); text-transform: uppercase;
+}
+.session .value {
+  font-family: var(--mono); font-size: 24px; font-weight: 600;
+  color: var(--brass); font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- layout */
+main {
+  flex: 1;
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+  gap: 22px; padding: 22px 28px;
+  align-items: start;
+}
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- scanner */
+.scanner {
+  background: var(--felt);
+  border: 1px solid var(--edge); border-radius: 10px;
+  overflow: hidden;
+}
+.scanner img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
+.readout {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--edge);
+  font-family: var(--mono); font-size: 12px;
+}
+#state { letter-spacing: .08em; text-transform: uppercase; }
+#state.idle { color: var(--dim); }
+#state.detect { color: var(--warn); }
+#state.locked { color: var(--ok); }
+#state.offline { color: var(--warn); }
+.votes { display: inline-flex; gap: 5px; margin-left: 10px; vertical-align: middle; }
+.votes i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: transparent; border: 1px solid var(--dim);
+}
+.votes i.on { background: var(--warn); border-color: var(--warn); }
+#telemetry { color: var(--dim); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- slab
+   The committed card, presented the way the hobby presents value: a graded
+   slab. Paper cert label on top, art beneath, and — the one flourish — a
+   holofoil sheen that sweeps the case edge when a card is committed. */
+.slab-area { position: relative; }
+.slab {
+  position: relative;
+  background: var(--felt);
+  border: 1px solid var(--edge); border-radius: 12px;
+  overflow: hidden;
+}
+.slab.committed { border-color: var(--brass-dim); }
+.slab.committed::before {
+  content: ""; position: absolute; inset: 0; border-radius: 12px; padding: 1px;
+  background: conic-gradient(from var(--sheen, 0deg),
+    transparent 0 70%, var(--holo-1) 78%, var(--holo-2) 86%,
+    var(--holo-3) 94%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  pointer-events: none;
+  animation: sheen 6s linear infinite;
+}
+@property --sheen { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes sheen { to { --sheen: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .slab.committed::before { animation: none; }
+}
+
+.cert {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  background: var(--label); color: var(--label-ink);
+  padding: 12px 16px;
+}
+.cert .name { font-size: 20px; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
+.cert .set  { font-family: var(--mono); font-size: 11px; color: #5a6170; margin-top: 3px; }
+.cert .price {
+  font-family: var(--mono); font-size: 26px; font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cert .price small { display: block; font-size: 10px; font-weight: 400;
+  color: #5a6170; text-align: right; letter-spacing: .06em; }
+
+.art { padding: 18px 18px 8px; display: flex; justify-content: center; }
+.art img { width: 100%; max-width: 300px; border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+
+.provenance {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 10px 18px 14px;
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+}
+
+/* empty slab: an invitation, not a mood */
+.slab.empty {
+  border-style: dashed; background: transparent;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 380px; text-align: center;
+}
+.slab.empty .hint { color: var(--dim); font-size: 15px; max-width: 24ch; line-height: 1.5; }
+.slab.empty .hint b { color: var(--ink); font-weight: 600; display: block; margin-bottom: 6px; }
+
+/* ---------------------------------------------------------------- binder */
+.binder { padding: 0 28px 24px; }
+.binder .eyebrow {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .18em;
+  color: var(--dim); text-transform: uppercase; margin-bottom: 10px;
+}
+.pockets {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 108px;
+  gap: 12px; overflow-x: auto; padding-bottom: 6px;
+}
+.pocket {
+  border: 1px dashed var(--edge); border-radius: 8px;
+  aspect-ratio: 63/88; position: relative;
+}
+.pocket.filled { border: 1px solid var(--edge); background: var(--felt); }
+.pocket.filled img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
+.pocket .tag {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background: rgba(15,20,27,.85);
+  font-family: var(--mono); font-size: 10px; text-align: center;
+  color: var(--brass); padding: 3px 2px; border-radius: 0 0 7px 7px;
+  font-variant-numeric: tabular-nums;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">
+    <div class="eyebrow">Real-time trading card recognizer</div>
+    <h1>Card Reader</h1>
+  </div>
+  <div class="session">
+    <div class="eyebrow">Session value</div>
+    <div class="value" id="total">$0.00</div>
+  </div>
+</header>
+
+<main>
+  <section class="scanner">
+    <img src="/stream.mjpg" alt="Live camera feed">
+    <div class="readout">
+      <span id="state" class="idle">Hold a card in view</span>
+      <span id="telemetry">connecting&hellip;</span>
+    </div>
+  </section>
+
+  <section class="slab-area">
+    <div class="slab empty" id="slab">
+      <p class="hint"><b>No card graded yet</b>
+        Hold a card in front of the camera and keep it steady.</p>
+    </div>
+  </section>
+</main>
+
+<section class="binder">
+  <div class="eyebrow">This session</div>
+  <div class="pockets" id="pockets"></div>
+</section>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = n => "$" + n.toLocaleString("en-US",
+  { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const EMPTY_POCKETS = 8;
+let lastCommitTs = 0;
+
+function priceText(p) {
+  if (!p) return { big: "—", small: "no price data" };
+  const age = p.age_days == null ? "" :
+    p.age_days <= 1 ? " · today" : ` · ${p.age_days}d old`;
+  return {
+    big: p.symbol + p.amount.toLocaleString("en-US",
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    small: `${p.source} · ${p.variant}${age}`,
+  };
+}
+
+function renderSlab(scan) {
+  const c = scan.card, p = priceText(c.price);
+  const num = c.number && c.set_total ? ` · #${c.number}/${c.set_total}` : "";
+  $("slab").outerHTML = `
+    <div class="slab committed" id="slab">
+      <div class="cert">
+        <div>
+          <div class="name">${c.name}</div>
+          <div class="set">${c.set_name ?? ""}${num} · ${c.rarity ?? "unknown rarity"}</div>
+        </div>
+        <div class="price">${p.big}<small>${p.small}</small></div>
+      </div>
+      <div class="art"><img src="${c.image}" alt="${c.name}"></div>
+      <div class="provenance">
+        <span>${c.artist ? "illus. " + c.artist : ""}</span>
+        <span>${scan.via === "neural"
+          ? "match " + c.confidence.toFixed(3)
+          : "pHash fallback"}</span>
+      </div>
+    </div>`;
+}
+
+function renderBinder(history, total) {
+  $("total").textContent = fmt(total);
+  const cells = history.slice().reverse().map(s => {
+    const p = s.card.price;
+    return `<div class="pocket filled" title="${s.card.name}">
+      <img src="${s.card.image}" alt="${s.card.name}">
+      <div class="tag">${p ? p.symbol + p.amount.toFixed(2) : "—"}</div>
+    </div>`;
+  });
+  while (cells.length < EMPTY_POCKETS) cells.push('<div class="pocket"></div>');
+  $("pockets").innerHTML = cells.join("");
+}
+
+function renderStatus(s) {
+  const state = $("state");
+  if (!s.service_online && s.engine !== undefined && s.gallery === 0) {
+    state.className = "offline";
+    state.textContent = "No recognizer available";
+  } else if (s.detected && s.votes > 0 && s.votes < s.votes_needed) {
+    state.className = "detect";
+    state.innerHTML = "Identifying" +
+      `<span class="votes">` +
+      Array.from({ length: s.votes_window },
+        (_, i) => `<i class="${i < s.votes ? "on" : ""}"></i>`).join("") +
+      "</span>";
+  } else if (s.detected && s.votes >= s.votes_needed) {
+    state.className = "locked";
+    state.textContent = "Card identified";
+  } else if (s.detected) {
+    state.className = "detect";
+    state.textContent = "Card detected";
+  } else {
+    state.className = "idle";
+    state.textContent = "Hold a card in view";
+  }
+
+  const bits = [];
+  if (s.fps !== undefined) bits.push(s.fps.toFixed(0) + " fps");
+  bits.push(s.service_online ? "TensorRT INT8" : "pHash fallback");
+  if (s.rtt_ms != null) bits.push(s.rtt_ms + " ms");
+  if (s.gallery) bits.push(s.gallery.toLocaleString("en-US") + " cards");
+  $("telemetry").textContent = bits.join(" · ");
+}
+
+const events = new EventSource("/events");
+events.onmessage = e => {
+  const msg = JSON.parse(e.data);
+  if (msg.type === "status") { renderStatus(msg); return; }
+  if (msg.type === "snapshot") {
+    renderBinder(msg.history, msg.total_usd);
+    if (msg.committed && msg.committed.ts !== lastCommitTs) {
+      lastCommitTs = msg.committed.ts;
+      renderSlab(msg.committed);
+    }
+  }
+};
+events.onerror = () => {
+  const state = $("state");
+  state.className = "offline";
+  state.textContent = "Server connection lost — retrying";
+};
+</script>
+</body>
+</html>

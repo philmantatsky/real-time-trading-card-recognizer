@@ -36,6 +36,53 @@ MAX_AREA_FRAC = 0.95
 # 0.15 off. 0.25 keeps that headroom while rejecting squares (0.28 off).
 ASPECT_TOLERANCE = 0.25
 
+# Rectangularity: a card presented to a scanner is close to fronto-parallel,
+# so its IMAGE is close to a true rectangle. The homography will map any
+# convex quad onto the card frame, so shape-after-warp proves nothing --
+# these gates test shape BEFORE warp.
+#
+# Added after a live phantom: a sliver spanning half a room (doorframe edge
+# to bed, sharpest corner ~15 deg) passed every existing gate, because
+# _quad_aspect averages opposite sides -- one long and one short edge mean
+# out to a plausible width. Its warp then matched a card at 0.32, above the
+# best real photo we have. Corner angles and per-pair side ratios catch what
+# averaged aspect structurally cannot.
+#
+# Tolerances are deliberately loose: the steepest deliberately-tilted card in
+# the regression scenes stays within 90 +/- 20 deg and side ratio 1.25.
+MIN_CORNER_DEG = 60.0
+MAX_CORNER_DEG = 120.0
+MAX_OPPOSITE_RATIO = 1.5
+
+# A quad with corners on the frame border is a shape CUT by the frame, not a
+# card: the clipped sides are straight only because the boundary made them so.
+# Live phantom: a person in an office chair, clipped top and bottom, formed a
+# 0.65-ratio quad with plausible corner angles. A card that near the edge
+# could not be recognized reliably anyway, so nothing real is lost.
+BORDER_MARGIN_PX = 6
+
+
+def _corner_angles(quad: np.ndarray) -> np.ndarray:
+    """Interior angle at each corner, in degrees."""
+    angles = []
+    for i in range(4):
+        prev_v = quad[i - 1] - quad[i]
+        next_v = quad[(i + 1) % 4] - quad[i]
+        cosine = np.dot(prev_v, next_v) / (
+            np.linalg.norm(prev_v) * np.linalg.norm(next_v) + 1e-9)
+        angles.append(np.degrees(np.arccos(np.clip(cosine, -1.0, 1.0))))
+    return np.array(angles)
+
+
+def _opposite_ratio(quad: np.ndarray) -> float:
+    """Worst max/min length ratio across the two opposite-side pairs."""
+    tl, tr, br, bl = quad
+    top, bottom = np.linalg.norm(tr - tl), np.linalg.norm(br - bl)
+    left, right = np.linalg.norm(bl - tl), np.linalg.norm(br - tr)
+    ratios = [max(top, bottom) / (min(top, bottom) + 1e-9),
+              max(left, right) / (min(left, right) + 1e-9)]
+    return float(max(ratios))
+
 
 @dataclass
 class CardDetection:
@@ -403,6 +450,26 @@ def detect_cards(frame: np.ndarray, max_cards: int = 1,
         if abs(ratio - config.CARD_ASPECT) > ASPECT_TOLERANCE:
             note(contour, "wrong shape",
                  f"ratio {ratio:.2f}, want {config.CARD_ASPECT:.2f}", quad)
+            continue
+
+        small_h, small_w = small.shape[:2]
+        m = BORDER_MARGIN_PX * scale  # margin is defined in full-res pixels
+        if (quad[:, 0].min() < m or quad[:, 1].min() < m
+                or quad[:, 0].max() > small_w - m or quad[:, 1].max() > small_h - m):
+            note(contour, "clipped", "touches the frame border", quad)
+            continue
+
+        angles = _corner_angles(quad)
+        if angles.min() < MIN_CORNER_DEG or angles.max() > MAX_CORNER_DEG:
+            note(contour, "skewed",
+                 f"corner {angles.min():.0f}-{angles.max():.0f} deg, "
+                 f"want {MIN_CORNER_DEG:.0f}-{MAX_CORNER_DEG:.0f}", quad)
+            continue
+        side_ratio = _opposite_ratio(quad)
+        if side_ratio > MAX_OPPOSITE_RATIO:
+            note(contour, "skewed",
+                 f"opposite sides differ {side_ratio:.2f}x "
+                 f"(max {MAX_OPPOSITE_RATIO})", quad)
             continue
 
         valid.append(quad)

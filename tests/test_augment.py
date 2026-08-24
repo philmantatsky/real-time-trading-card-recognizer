@@ -35,7 +35,7 @@ def _sample_card() -> np.ndarray:
     raise FileNotFoundError("no reference art available")
 
 
-def test_properties(art: np.ndarray) -> bool:
+def check_properties(art: np.ndarray) -> bool:  # not a pytest test: a helper taking an image
     ok = True
     rng = np.random.default_rng(0)
 
@@ -133,7 +133,7 @@ def main() -> int:
         return 0
 
     print("\n properties:")
-    ok = test_properties(art)
+    ok = check_properties(art)
     print("\n visual:")
     render_sheet(art)
     print(f"\n{'PASS' if ok else 'FAIL'}")

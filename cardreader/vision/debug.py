@@ -25,6 +25,8 @@ VERDICT_COLOURS = {
     "wrong shape": (240, 170, 70),
     "too large": (150, 150, 150),
     "too thin": (150, 150, 150),
+    "skewed": (180, 120, 200),
+    "clipped": (150, 150, 150),
 }
 
 # Plain-English advice per failure mode, shown right where the user needs it.
@@ -34,6 +36,8 @@ ADVICE = {
     "wrong shape": "not card-shaped - probably not the card",
     "too large": "card fills nearly the whole frame",
     "too thin": "viewed too steeply - flatten the card",
+    "skewed": "not rectangular in view - background sliver, not a card",
+    "clipped": "partly out of frame - move the card fully into view",
 }
 
 
