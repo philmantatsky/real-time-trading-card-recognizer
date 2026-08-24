@@ -1,0 +1,112 @@
+# TAO Metric Learning Recognition - Pokemon TCG card embedding
+#
+# Trains a ResNet-50 trunk + 2048-d embedder to map a rectified card crop to a
+# vector, so identification is a nearest-neighbour lookup against a gallery
+# rather than a 20,426-way classification.
+#
+# Paths are CONTAINER paths; scripts/train_tao.sh mounts the host directories.
+
+results_dir: /results
+
+model:
+  backbone: resnet_50
+  # NVIDIA's retail_object_recognition trainable_v1.0. Verified by inspecting the
+  # checkpoint: keys are 0.conv1/layer1..layer4 (ResNet-50 trunk) plus
+  # 1.last_linear of shape (2048, 2048) -- hence feat_dim 2048 below, NOT the
+  # default 256, which would refuse to load these embedder weights.
+  #
+  # Chosen over an ImageNet backbone because it is already trained for
+  # metric-learning retrieval of many visually similar rigid objects from a
+  # gallery -- structurally the same task as picking one card out of 20k.
+  pretrained_model_path: /models/retail_object_recognition.pth
+  input_width: 224
+  input_height: 224
+  input_channels: 3
+  feat_dim: 2048
+
+dataset:
+  train_dataset: /data/train
+  val_dataset:
+    reference: /data/reference   # clean gallery art
+    query: /data/query           # camera-degraded probes
+  workers: 8
+  # Images per class per batch. Triplet mining needs >= 2 positives per class;
+  # 4 gives batch_size/4 distinct classes per batch for negative mining.
+  num_instance: 4
+  pixel_mean: [0.485, 0.456, 0.406]
+  pixel_std: [0.229, 0.224, 0.225]
+
+  # --- augmentation: mostly OFF, deliberately ---------------------------------
+  # cardreader/data/augment.py already applied realistic, camera-calibrated
+  # degradation when the dataset was generated. TAO's generic augmentation would
+  # stack a second, unrealistic layer on top of already-degraded images.
+
+  # 'prob' is RANDOM HORIZONTAL FLIP probability (default 0.5). Must be 0:
+  # a mirrored Pokemon card does not exist, and training flip-invariance would
+  # discard the text and symbol cues that separate visually similar cards.
+  prob: 0.0
+
+  # Random erasing is the one worth keeping -- it is a reasonable proxy for
+  # fingers occluding part of the card, which the generator does not simulate.
+  re_prob: 0.3
+
+  # TAO's random_rotation is RandomRotation(0, 180) -- meaningless for crops the
+  # detector has already rectified upright, and it would destroy orientation cues.
+  random_rotation: False
+
+  gaussian_blur:
+    enabled: False
+  color_augmentation:
+    enabled: False
+
+train:
+  num_epochs: 20
+  # 6 GB VRAM (GTX 1660 SUPER, ~6.1 GB usable). ResNet-50 training at 224x224 is
+  # close to the ceiling here; drop to 16 via scripts/train_tao.sh if this OOMs.
+  batch_size: 32
+  val_batch_size: 32
+  checkpoint_interval: 5
+  validation_interval: 1
+  smooth_loss: True
+  report_accuracy_per_class: False   # 2000 classes would flood the log
+  train_trunk: True
+  train_embedder: True
+
+  optim:
+    # NOTE: there is no `base_lr` at this level -- learning rates live in the
+    # per-group LRConfig blocks (trunk/embedder) below. Setting optim.base_lr
+    # fails with "Key 'base_lr' not in 'OptimConfig'".
+    name: Adam
+    steps: [10, 16]
+    gamma: 0.1
+    warmup_factor: 0.01
+    warmup_iters: 5
+    warmup_method: linear
+    triplet_loss_margin: 0.3
+    miner_function_margin: 0.1
+    # The trunk is already well-pretrained, so it moves at 1/10 the embedder's
+    # rate; the embedder has more adapting to do (retail products -> cards).
+    trunk:
+      base_lr: 0.000035
+      weight_decay: 0.0005
+    embedder:
+      base_lr: 0.00035
+      weight_decay: 0.0005
+
+evaluate:
+  checkpoint: /results/train/model_epoch_019.pth
+  results_dir: /results/evaluate
+  batch_size: 32
+  topk: 1
+  report_accuracy_per_class: False
+
+export:
+  checkpoint: /results/train/model_epoch_019.pth
+  onnx_file: /results/export/card_embedder.onnx
+  results_dir: /results/export
+  # Fixed batch of 1 matches deployment exactly: the detector hands the
+  # recognizer one rectified card per frame. Avoids dynamic-shape profiles and
+  # keeps the INT8 calibrator simple.
+  batch_size: 1
+  opset_version: 17
+  on_cpu: False

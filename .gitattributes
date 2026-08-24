@@ -1,0 +1,5 @@
+# Normalise line endings so the repo is identical on Windows, macOS and Linux.
+* text=auto eol=lf
+
+# Shell scripts must keep LF or they break inside WSL/containers.
+*.sh text eol=lf

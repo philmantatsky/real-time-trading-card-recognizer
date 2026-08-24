@@ -1,0 +1,17 @@
+# Generated data: catalog, reference art, index, saved crops.
+# All rebuildable via scripts/build_catalog.py + scripts/build_index.py.
+# Card artwork is copyright Nintendo/Creatures/GAME FREAK -- never commit it.
+# `data/*` rather than `data/` so the explanatory README can be un-ignored;
+# git does not descend into a fully ignored directory.
+data/*
+!data/README.md
+
+# Contains a machine-specific CA (Avast's TLS-inspection root). Regenerate
+# locally rather than sharing; see the TLS note in README.md.
+certs/
+
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
