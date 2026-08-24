@@ -418,6 +418,7 @@ cardreader/
   apps/web.py          browser UI: MJPEG + SSE on stdlib http.server
   apps/static/         the web page (dark showcase, zero build step)
 scripts/               build_catalog.py, build_index.py, check_env.py
+                       refresh_prices.py (re-pull price blobs only)
                        setup_tao_wsl.md + setup_tao_in_wsl.sh (TAO environment)
 tests/test_detect.py   synthetic scenes with ground-truth corners
 tests/test_pricing.py  variant priority, source fallback, real-catalog coverage
