@@ -2,7 +2,7 @@
 # Set up Docker + NVIDIA Container Toolkit + TAO prerequisites INSIDE WSL2 Ubuntu.
 #
 # Run this from an Ubuntu (WSL2) shell, not from PowerShell:
-#     bash /mnt/c/Users/Phill/OneDrive/Desktop/Pokemon\ Card\ Reader/scripts/setup_tao_in_wsl.sh
+#     bash /mnt/c/path/to/Pokemon\ Card\ Reader/scripts/setup_tao_in_wsl.sh
 #
 # Needs sudo inside Ubuntu, but NOT Windows administrator. The only step that
 # needs Windows admin is installing the distro itself (see setup_tao_wsl.md).

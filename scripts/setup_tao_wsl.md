@@ -86,7 +86,7 @@ wsl --set-version Ubuntu 2
 Open the Ubuntu shell (Start menu → Ubuntu) and run:
 
 ```bash
-bash "/mnt/c/Users/Phill/OneDrive/Desktop/Pokemon Card Reader/scripts/setup_tao_in_wsl.sh"
+bash "/mnt/c/path/to/Pokemon Card Reader/scripts/setup_tao_in_wsl.sh"
 ```
 
 It installs Docker Engine, the NVIDIA Container Toolkit, and the TAO launcher,
@@ -205,7 +205,7 @@ on the Windows side (see README) can hit `apt` and `docker pull` inside WSL. If 
 see certificate errors there, the fix mirrors the Windows one:
 
 ```bash
-sudo cp "/mnt/c/Users/Phill/OneDrive/Desktop/Pokemon Card Reader/certs/avast-root.pem" /usr/local/share/ca-certificates/avast-root.crt
+sudo cp "/mnt/c/path/to/Pokemon Card Reader/certs/avast-root.pem" /usr/local/share/ca-certificates/avast-root.crt
 ```
 
 ```bash
