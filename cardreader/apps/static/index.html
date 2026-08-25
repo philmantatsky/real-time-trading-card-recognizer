@@ -170,7 +170,8 @@ main {
   border: 1px dashed var(--edge); border-radius: 8px;
   aspect-ratio: 63/88; position: relative;
 }
-.pocket.filled { border: 1px solid var(--edge); background: var(--felt); }
+.pocket.filled { border: 1px solid var(--edge); background: var(--felt); cursor: pointer; }
+.pocket.filled:hover, .pocket.filled:focus-visible { border-color: var(--brass); }
 .pocket.filled img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
 .pocket .tag {
   position: absolute; left: 0; right: 0; bottom: 0;
@@ -224,6 +225,7 @@ const fmt = n => "$" + n.toLocaleString("en-US",
 
 const EMPTY_POCKETS = 8;
 let lastCommitTs = 0;
+let lastHistory = [];   // kept so a binder click can recall a scan to the slab
 
 function priceText(p) {
   if (!p) return { big: "—", small: "no price data" };
@@ -259,10 +261,12 @@ function renderSlab(scan) {
 }
 
 function renderBinder(history, total) {
+  lastHistory = history;
   $("total").textContent = fmt(total);
-  const cells = history.slice().reverse().map(s => {
+  const cells = history.slice().reverse().map((s, i) => {
     const p = s.card.price;
-    return `<div class="pocket filled" title="${s.card.name}">
+    return `<div class="pocket filled" tabindex="0" role="button"
+        title="View ${s.card.name}" data-i="${history.length - 1 - i}">
       <img src="${s.card.image}" alt="${s.card.name}">
       <div class="tag">${p ? p.symbol + p.amount.toFixed(2) : "—"}</div>
     </div>`;
@@ -314,6 +318,17 @@ events.onmessage = e => {
     }
   }
 };
+// Recall: clicking a binder pocket brings that scan back to the slab. The
+// next live commit simply overwrites it, so recall never fights the camera.
+function recall(target) {
+  const p = target.closest(".pocket.filled");
+  if (p && lastHistory[+p.dataset.i]) renderSlab(lastHistory[+p.dataset.i]);
+}
+$("pockets").addEventListener("click", e => recall(e.target));
+$("pockets").addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); recall(e.target); }
+});
+
 events.onerror = () => {
   const state = $("state");
   state.className = "offline";

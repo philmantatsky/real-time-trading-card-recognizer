@@ -3,14 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Real-Time Trading Card Recognizer</title>
-<meta name="description" content="Point a webcam at a Pokémon card: TensorRT INT8 retrieval over 20,479 cards, with the measurements — including the failures — written down.">
+<title>Card Reader — Real-Time Trading Card Recognizer</title>
+<meta name="description" content="Point a webcam at a Pokémon card: TensorRT INT8 retrieval over 20,479 cards. This page replays a real recorded session in the app's own interface.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f141b'/%3E%3Crect x='14' y='8' width='36' height='48' rx='5' fill='none' stroke='%23c9a468' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* Tokens shared with the live app: a card-shop display case after hours.
-   Iridescence is spent once, on the hero slab. */
+/* The app's own tokens: a card-shop display case after hours. */
 :root {
   --case:  #0f141b;
   --felt:  #161d26;
@@ -22,403 +21,332 @@
   --label: #f2efe6;
   --label-ink: #191d24;
   --label-dim: #5a6170;
+  --warn:  #e0a458;
+  --ok:    #7fc98a;
   --holo-1:#6ee7ff; --holo-2:#a78bfa; --holo-3:#5eead4;
   --disp: "Bricolage Grotesque", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 * { box-sizing: border-box; margin: 0; }
-html { scroll-behavior: smooth; }
+html, body { height: 100%; }
 body {
   background: var(--case); color: var(--ink);
-  font-family: var(--disp); font-weight: 350;
-  line-height: 1.65; font-size: 17px;
+  font-family: var(--disp);
+  display: flex; flex-direction: column; min-height: 100vh;
 }
 a { color: var(--brass); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 a:hover { color: var(--ink); }
-a:focus-visible, .btn:focus-visible {
+a:focus-visible, button:focus-visible {
   outline: 2px solid var(--brass); outline-offset: 3px; border-radius: 2px;
 }
-.wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
-code {
-  font-family: var(--mono); font-size: .85em;
-  background: var(--felt); border: 1px solid var(--edge);
-  padding: 1px 6px; border-radius: 4px;
+
+/* ---------------------------------------------------------------- header */
+header {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  padding: 18px 28px 14px; border-bottom: 1px solid var(--edge);
+}
+.wordmark .eyebrow {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .18em;
+  color: var(--brass); text-transform: uppercase;
+}
+.wordmark h1 { font-size: 26px; font-weight: 700; letter-spacing: -.01em; margin-top: 2px; }
+.session { text-align: right; }
+.session .eyebrow {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .18em;
+  color: var(--dim); text-transform: uppercase;
+}
+.session .value {
+  font-family: var(--mono); font-size: 24px; font-weight: 600;
+  color: var(--brass); font-variant-numeric: tabular-nums;
 }
 
-/* ---- paper section labels: in this hobby, value gets a label ---- */
-.tag {
-  display: inline-block;
-  background: var(--label); color: var(--label-ink);
-  font-family: var(--mono); font-size: 11px; font-weight: 600;
-  letter-spacing: .16em; text-transform: uppercase;
-  padding: 5px 12px; border-radius: 3px;
-  box-shadow: 0 2px 8px rgba(0,0,0,.4);
+/* ---------------------------------------------------------------- layout */
+main {
+  flex: 1; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+  gap: 22px; padding: 22px 28px; align-items: start;
+  max-width: 1200px; margin: 0 auto; width: 100%;
+}
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- scanner */
+.scanner { background: var(--felt); border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; }
+.viewport {
+  aspect-ratio: 16/9; position: relative;
+  display: flex; align-items: center; justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 42%, #1a222d 0%, var(--case) 75%);
+}
+.demo-chip {
+  position: absolute; top: 12px; left: 12px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: .12em;
+  color: var(--dim); border: 1px solid var(--edge); border-radius: 4px;
+  padding: 4px 9px; background: rgba(15,20,27,.7); text-transform: uppercase;
+}
+.ghost {
+  position: absolute; width: 24%; aspect-ratio: 63/88;
+  border: 2px dashed var(--edge); border-radius: 8px;
+  left: 50%; top: 45%; transform: translate(-50%, -50%) rotate(-4deg);
+  transition: border-color .3s;
+}
+.viewport.busy .ghost { border-color: var(--warn); border-style: solid; }
+.viewport.hit  .ghost { border-color: var(--ok); border-style: solid; }
+.scan-btn {
+  position: relative; z-index: 1;
+  font-family: var(--mono); font-size: 13px; font-weight: 600;
+  letter-spacing: .06em; cursor: pointer;
+  background: var(--brass); color: var(--case);
+  border: 0; border-radius: 7px; padding: 12px 22px;
+  margin-top: 26%;
+}
+.scan-btn:hover { background: var(--ink); }
+.scan-btn:disabled { background: var(--edge); color: var(--dim); cursor: default; }
+.readout {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 16px; border-top: 1px solid var(--edge);
+  font-family: var(--mono); font-size: 12px;
+}
+#state { letter-spacing: .08em; text-transform: uppercase; }
+#state.idle { color: var(--dim); }
+#state.detect { color: var(--warn); }
+#state.locked { color: var(--ok); }
+.votes { display: inline-flex; gap: 5px; margin-left: 10px; vertical-align: middle; }
+.votes i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--dim); }
+.votes i.on { background: var(--warn); border-color: var(--warn); }
+#telemetry { color: var(--dim); white-space: nowrap; }
+
+/* run-it-live strip under the scanner */
+.run-live {
+  margin-top: 14px; font-size: 13.5px; color: var(--dim); line-height: 1.6;
+}
+.run-live code {
+  display: block; font-family: var(--mono); font-size: 12px; color: var(--ink);
+  background: var(--felt); border: 1px solid var(--edge); border-radius: 6px;
+  padding: 9px 12px; margin-top: 7px; overflow-x: auto; white-space: nowrap;
 }
 
-/* ------------------------------------------------ hero slab ---- */
-.hero { padding: 72px 0 24px; }
-.slab {
-  position: relative;
-  background: var(--felt);
-  border: 1px solid var(--brass-dim); border-radius: 14px;
-  overflow: hidden;
-}
-.slab::before {
-  content: ""; position: absolute; inset: 0; border-radius: 14px; padding: 1px;
+/* ---------------------------------------------------------------- slab */
+.slab { position: relative; background: var(--felt); border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; }
+.slab.committed { border-color: var(--brass-dim); }
+.slab.committed::before {
+  content: ""; position: absolute; inset: 0; border-radius: 12px; padding: 1px;
   background: conic-gradient(from var(--sheen, 0deg),
-    transparent 0 72%, var(--holo-1) 80%, var(--holo-2) 88%,
-    var(--holo-3) 95%, transparent 100%);
+    transparent 0 70%, var(--holo-1) 78%, var(--holo-2) 86%, var(--holo-3) 94%, transparent 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
-  pointer-events: none;
-  animation: sheen 9s linear infinite;
+  pointer-events: none; animation: sheen 6s linear infinite;
 }
 @property --sheen { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
 @keyframes sheen { to { --sheen: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .slab::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .slab.committed::before { animation: none; } }
 
 .cert {
-  display: flex; align-items: center; justify-content: space-between; gap: 18px;
-  background: var(--label); color: var(--label-ink);
-  padding: 16px 22px;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  background: var(--label); color: var(--label-ink); padding: 12px 16px;
 }
-.cert h1 {
-  font-size: clamp(19px, 3.4vw, 27px); font-weight: 750;
-  letter-spacing: -.015em; line-height: 1.15;
+.cert .name { font-size: 20px; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
+.cert .set  { font-family: var(--mono); font-size: 11px; color: var(--label-dim); margin-top: 3px; }
+.cert .price { font-family: var(--mono); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cert .price small { display: block; font-size: 10px; font-weight: 400; color: var(--label-dim); text-align: right; letter-spacing: .06em; }
+.art { padding: 18px 18px 8px; display: flex; justify-content: center; }
+.art img { width: 100%; max-width: 300px; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+.provenance {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 10px 18px 14px; font-family: var(--mono); font-size: 11px; color: var(--dim);
 }
-.cert .spec {
-  font-family: var(--mono); font-size: 11.5px; color: var(--label-dim);
-  margin-top: 5px; letter-spacing: .04em;
+.slab.empty {
+  border-style: dashed; background: transparent;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 380px; text-align: center;
 }
-.grade {
-  flex-shrink: 0; text-align: center;
-  border: 2px solid var(--label-ink); border-radius: 6px;
-  padding: 8px 14px; min-width: 92px;
-}
-.grade b {
-  display: block; font-family: var(--mono); font-size: 26px;
-  font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
-}
-.grade span {
-  font-family: var(--mono); font-size: 9px; letter-spacing: .12em;
-  color: var(--label-dim); text-transform: uppercase;
-}
-.slab-body { padding: 30px 26px 28px; }
-.thesis {
-  font-size: clamp(19px, 3vw, 24px); font-weight: 420; line-height: 1.5;
-  max-width: 34ch;
-}
-.thesis em { font-style: normal; color: var(--brass); }
-.hero-links { margin-top: 26px; display: flex; gap: 14px; flex-wrap: wrap; }
-.btn {
-  display: inline-block; font-family: var(--mono); font-size: 13px;
-  padding: 10px 18px; border-radius: 6px; text-decoration: none;
-  border: 1px solid var(--brass-dim); color: var(--brass);
-}
-.btn.solid { background: var(--brass); color: var(--case); font-weight: 600; }
-.btn.solid:hover { background: var(--ink); }
-.btn:hover { border-color: var(--brass); color: var(--ink); }
+.slab.empty .hint { color: var(--dim); font-size: 15px; max-width: 26ch; line-height: 1.5; }
+.slab.empty .hint b { color: var(--ink); font-weight: 600; display: block; margin-bottom: 6px; }
 
-.provenance-line {
-  margin-top: 18px; font-family: var(--mono); font-size: 12px; color: var(--dim);
+/* ---------------------------------------------------------------- binder */
+.binder { padding: 0 28px 10px; max-width: 1200px; margin: 0 auto; width: 100%; }
+.binder .eyebrow {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .18em;
+  color: var(--dim); text-transform: uppercase; margin-bottom: 10px;
 }
+.pockets {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 108px;
+  gap: 12px; overflow-x: auto; padding-bottom: 6px;
+}
+.pocket { border: 1px dashed var(--edge); border-radius: 8px; aspect-ratio: 63/88; position: relative; }
+.pocket.filled { border: 1px solid var(--edge); background: var(--felt); cursor: pointer; }
+.pocket.filled:hover, .pocket.filled:focus-visible { border-color: var(--brass); }
+.pocket.filled img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; display: block; }
+.pocket .tag {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background: rgba(15,20,27,.85); font-family: var(--mono); font-size: 10px;
+  text-align: center; color: var(--brass); padding: 3px 2px;
+  border-radius: 0 0 7px 7px; font-variant-numeric: tabular-nums;
+}
+.binder-hint { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 8px; }
 
-/* ------------------------------------------------ sections ---- */
-section { padding: 58px 0 8px; }
-.sec-head { margin-bottom: 26px; }
-.sec-head p { color: var(--dim); margin-top: 12px; max-width: 60ch; }
-
-/* pipeline rail */
-.rail { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 10px; }
-.stage {
-  flex: 1 1 150px; background: var(--felt);
-  border: 1px solid var(--edge); border-radius: 8px;
-  padding: 13px 15px; position: relative;
-}
-.stage + .stage::before {
-  content: "→"; position: absolute; left: -12px; top: 50%;
-  transform: translateY(-50%); color: var(--brass-dim); font-size: 14px;
-}
-.stage b {
-  display: block; font-family: var(--mono); font-size: 12px;
-  letter-spacing: .1em; color: var(--brass); font-weight: 600;
-}
-.stage span { display: block; font-size: 13.5px; color: var(--dim); margin-top: 5px; line-height: 1.45; }
-.rail-note { font-size: 14px; color: var(--dim); max-width: 62ch; }
-
-/* findings ledger */
-.finding {
-  border-top: 1px solid var(--edge);
-  padding: 34px 0 30px;
-  display: grid; grid-template-columns: 92px 1fr; gap: 8px 26px;
-}
-.finding .fid {
-  font-family: var(--mono); font-size: 13px; color: var(--brass);
-  padding-top: 5px; letter-spacing: .08em;
-}
-.finding h3 { font-size: 21px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3; }
-.finding .body { grid-column: 2; }
-.finding p { margin-top: 12px; max-width: 62ch; }
-.finding p + p { margin-top: 10px; }
-
-.evidence {
-  margin-top: 18px; background: var(--felt);
-  border: 1px solid var(--edge); border-left: 3px solid var(--brass-dim);
-  border-radius: 6px; padding: 14px 18px;
-  font-family: var(--mono); font-size: 13px;
-  overflow-x: auto;
-}
-.evidence table { border-collapse: collapse; min-width: 340px; }
-.evidence th {
-  text-align: left; font-weight: 400; color: var(--dim); font-size: 11px;
-  text-transform: uppercase; letter-spacing: .1em; padding: 0 22px 7px 0;
-}
-.evidence td { padding: 3px 22px 3px 0; font-variant-numeric: tabular-nums; }
-.evidence .n { color: var(--brass); }
-.evidence .bad { color: #d98a7b; }
-.evidence caption {
-  caption-side: bottom; text-align: left; color: var(--dim);
-  font-size: 11.5px; padding-top: 9px;
-}
-
-/* the scanner panel, drawn in its own CSS */
-.demo { display: grid; grid-template-columns: 300px 1fr; gap: 34px; align-items: start; margin-top: 8px; }
-.mini-slab {
-  background: var(--felt); border: 1px solid var(--brass-dim);
-  border-radius: 12px; overflow: hidden;
-  box-shadow: 0 18px 44px rgba(0,0,0,.45);
-}
-.mini-cert {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  background: var(--label); color: var(--label-ink); padding: 10px 13px;
-}
-.mini-cert .nm { font-weight: 700; font-size: 15.5px; line-height: 1.15; }
-.mini-cert .st { font-family: var(--mono); font-size: 9.5px; color: var(--label-dim); margin-top: 2px; }
-.mini-cert .pr { font-family: var(--mono); font-size: 17px; font-weight: 600; white-space: nowrap; }
-.mini-cert .pr small { display: block; font-size: 8.5px; font-weight: 400; color: var(--label-dim); text-align: right; }
-.art-slot {
-  margin: 14px; aspect-ratio: 63/88; border: 1px dashed var(--edge);
-  border-radius: 8px; display: flex; align-items: center; justify-content: center;
-  text-align: center; padding: 18px;
-}
-.art-slot p { font-family: var(--mono); font-size: 11px; color: var(--dim); line-height: 1.7; }
-.mini-foot {
-  display: flex; justify-content: space-between; padding: 0 14px 12px;
-  font-family: var(--mono); font-size: 10px; color: var(--dim);
-}
-.demo-copy p { max-width: 56ch; margin-top: 12px; }
-.demo-copy p:first-child { margin-top: 0; }
-
-/* stack + footer */
-.stack { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 20px; }
-.stack li {
-  list-style: none; font-family: var(--mono); font-size: 12.5px;
-  color: var(--dim); border: 1px solid var(--edge); border-radius: 99px;
-  padding: 6px 14px;
-}
+/* ---------------------------------------------------------------- footer */
 footer {
-  margin-top: 70px; border-top: 1px solid var(--edge);
-  padding: 30px 0 46px; font-size: 14px; color: var(--dim);
-}
-footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
-
-@media (max-width: 720px) {
-  .finding { grid-template-columns: 1fr; gap: 4px; }
-  .finding .body { grid-column: 1; }
-  .demo { grid-template-columns: 1fr; }
-  .mini-slab { max-width: 300px; }
-  .hero { padding-top: 44px; }
-  .stage + .stage::before { display: none; }
+  border-top: 1px solid var(--edge); margin-top: 26px;
+  padding: 18px 28px 30px; font-size: 13px; color: var(--dim);
+  display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
 }
 </style>
 </head>
 <body>
 
-<header class="hero wrap">
-  <div class="slab">
-    <div class="cert">
-      <div>
-        <h1>Real-Time Trading Card Recognizer</h1>
-        <div class="spec">POKÉMON TCG · 20,479 CARDS INDEXED · TENSORRT INT8 · GTX 1660 SUPER</div>
-      </div>
-      <div class="grade"><b>8&hairsp;ms</b><span>embed + search</span></div>
-    </div>
-    <div class="slab-body">
-      <p class="thesis">Point a webcam at a card. It says which of <em>20,479</em> cards
-      it is and what a near-mint copy sells for — and every claim it makes
-      was <em>measured</em>, including the ones that failed.</p>
-      <div class="hero-links">
-        <a class="btn solid" href="https://github.com/philmantatsky/real-time-trading-card-recognizer">View the code</a>
-        <a class="btn" href="#findings">Read the findings</a>
-      </div>
-      <p class="provenance-line">Phillip Mantatsky · 2026 · built and benchmarked on one desktop PC</p>
-    </div>
+<header>
+  <div class="wordmark">
+    <div class="eyebrow">Real-time trading card recognizer</div>
+    <h1>Card Reader</h1>
+  </div>
+  <div class="session">
+    <div class="eyebrow">Session value</div>
+    <div class="value" id="total">$0.00</div>
   </div>
 </header>
 
-<section class="wrap" id="how">
-  <div class="sec-head">
-    <span class="tag">How it reads a card</span>
-    <p>Retrieval, not classification. A 20k-class softmax would need labelled
-    photos of every card and a full retrain each time a set releases. An
-    embedding model plus a gallery of reference vectors means a new set is a
-    five-minute re-index — the model never retrains.</p>
-  </div>
-  <div class="rail">
-    <div class="stage"><b>DETECT</b><span>contour scan finds card-shaped quads; geometry gates reject everything else</span></div>
-    <div class="stage"><b>RECTIFY</b><span>homography flattens the quad to a canonical 440×614 card</span></div>
-    <div class="stage"><b>EMBED</b><span>ResNet-50 → 2048-d vector, TensorRT INT8, ~2 ms on a GPU with no tensor cores</span></div>
-    <div class="stage"><b>MATCH</b><span>cosine search against all 20,479 reference vectors in 0.5 ms</span></div>
-    <div class="stage"><b>PRICE</b><span>TCGplayer NM market snapshot, shown with its age — never as a live quote</span></div>
-  </div>
-  <p class="rail-note">The reference gallery is built from official card scans;
-  the camera sees photographs. Bridging that gap is most of the project — see
-  F-01.</p>
-</section>
-
-<section class="wrap" id="findings">
-  <div class="sec-head">
-    <span class="tag">Findings</span>
-    <p>Four things this project measured that a clean demo would have hidden.
-    Each one changed the design.</p>
-  </div>
-
-  <article class="finding">
-    <div class="fid">F-01</div>
-    <h3>Triplet loss aced the benchmark and failed the world</h3>
-    <div class="body">
-      <p>The first model scored 98.55% top-1 on synthetic evaluation — and
-      identified essentially nothing when shown a real photograph. The failure
-      wasn't data or architecture: retraining with ArcFace on the <b>same
-      images, same backbone, same augmentation</b> fixed it. The loss function
-      alone decided whether scan-trained features survived contact with a
-      camera, matching what arXiv 2607.02090 found on this exact task.</p>
-      <div class="evidence">
-        <table>
-          <tr><th>loss</th><th>synthetic top-1</th><th>real photos</th></tr>
-          <tr><td>Triplet (TAO default)</td><td class="n">98.55%</td><td class="bad">≈ 0%</td></tr>
-          <tr><td>ArcFace (same data)</td><td class="n">—</td><td class="n">works, matches at 0.3–0.8</td></tr>
-          <tr><td>Literature (2607.02090)</td><td></td><td class="n">1.7% vs 85.1%</td></tr>
-          <caption>The benchmark that would have caught this earlier is now in the repo: tests/test_real_captures.py.</caption>
-        </table>
+<main>
+  <section>
+    <div class="scanner">
+      <div class="viewport" id="viewport">
+        <span class="demo-chip">Recorded demo · the real app uses your webcam</span>
+        <div class="ghost"></div>
+        <button class="scan-btn" id="scan">Scan a card</button>
+      </div>
+      <div class="readout">
+        <span id="state" class="idle">Hold a card in view</span>
+        <span id="telemetry">10 fps · TensorRT INT8 · 8 ms · 20,479 cards</span>
       </div>
     </div>
-  </article>
+    <p class="run-live">This page replays a real session — the cards, prices and
+    match scores below are actual measurements. To scan your own cards:
+    <code>git clone https://github.com/philmantatsky/real-time-trading-card-recognizer && python -m cardreader.apps.web</code>
+    </p>
+  </section>
 
-  <article class="finding">
-    <div class="fid">F-02</div>
-    <h3>The similarity score cannot tell right from wrong</h3>
-    <div class="body">
-      <p>On real photos, a correct identification scored 0.327 while a wrong
-      one scored 0.310 — no threshold separates them. What does separate them
-      is the <b>margin over the runner-up</b>: correct matches stand apart
-      from second place; wrong ones barely lead. Acceptance therefore requires
-      both a floor and a margin, and the UI shows its confidence rather than
-      pretending certainty.</p>
-      <div class="evidence">
-        <table>
-          <tr><th></th><th>top score</th><th>margin vs runner-up</th></tr>
-          <tr><td>correct matches</td><td>0.327 / 0.409 / 0.675</td><td class="n">1.19× – 1.48×</td></tr>
-          <tr><td>wrong matches</td><td>0.218 / <span class="bad">0.310</span></td><td class="bad">1.10× – 1.11×</td></tr>
-        </table>
-      </div>
+  <section>
+    <div class="slab empty" id="slab">
+      <p class="hint"><b>No card graded yet</b>
+        Press <em>Scan a card</em> to replay the session.</p>
     </div>
-  </article>
+  </section>
+</main>
 
-  <article class="finding">
-    <div class="fid">F-03</div>
-    <h3>The neural network was never the bottleneck</h3>
-    <div class="body">
-      <p>Every latency problem lived outside the model. WSL2's localhost relay
-      taxed each round trip 44 ms until the service bound the VM's address
-      directly. A numpy gallery search cost more than GPU inference until it
-      was restructured — and storing vectors as fp16 to save memory made the
-      search <b>30× slower</b>, because numpy computes fp16 in software.</p>
-      <div class="evidence">
-        <table>
-          <tr><th>trap</th><th>before</th><th>after</th></tr>
-          <tr><td>WSL2 localhost relay</td><td class="bad">44 ms</td><td class="n">1.8 ms</td></tr>
-          <tr><td>gallery search (20k × 2048-d)</td><td class="bad">7.3 ms</td><td class="n">0.5 ms</td></tr>
-          <tr><td>fp16 vectors in numpy</td><td class="bad">30× slower</td><td class="n">fp32, normalized once</td></tr>
-        </table>
-      </div>
-    </div>
-  </article>
-
-  <article class="finding">
-    <div class="fid">F-04</div>
-    <h3>Left alone in an empty room, it started identifying furniture</h3>
-    <div class="body">
-      <p>Deployed unattended, the app "scanned" cards out of walls and
-      bedsheets. The 1,301 logged phantom judgements became the project's best
-      negative dataset — and proved the phantoms scored <b>higher than genuine
-      matches</b>, so no confidence threshold could fix it. The committing
-      shapes were degenerate: a sliver with 15° corners, a person clipped by
-      the frame edge. The fix is geometric — corner angles, side ratios, and a
-      border margin — testing card-shape <b>before</b> the homography, which
-      can make anything card-shaped after.</p>
-      <div class="evidence">
-        <table>
-          <tr><th>empty-room behaviour</th><th>before gates</th><th>after gates</th></tr>
-          <tr><td>quads judged</td><td class="bad">~2 per second</td><td class="n">~3 per minute</td></tr>
-          <tr><td>phantom scans committed</td><td class="bad">3 in 10 min</td><td class="n">0</td></tr>
-          <tr><td>real sleeved card</td><td colspan="2" class="n">still commits, at 0.81 confidence</td></tr>
-        </table>
-      </div>
-    </div>
-  </article>
-</section>
-
-<section class="wrap" id="scanner">
-  <div class="sec-head">
-    <span class="tag">The scanner</span>
-  </div>
-  <div class="demo">
-    <div class="mini-slab" role="img" aria-label="Recreation of the scanner's result panel: a graded-slab style card with certificate label and price">
-      <div class="mini-cert">
-        <div>
-          <div class="nm">Tyranitar</div>
-          <div class="st">NEO DISCOVERY · #31/75 · HOLO RARE</div>
-        </div>
-        <div class="pr">$85.64<small>TCGPLAYER NM MARKET · TODAY</small></div>
-      </div>
-      <div class="art-slot">
-        <p>CARD ART © NINTENDO /<br>CREATURES / GAME FREAK<br><br>not distributed —<br>fetched locally at build time</p>
-      </div>
-      <div class="mini-foot"><span>MATCH 0.813</span><span>TENSORRT INT8 · 8 MS</span></div>
-    </div>
-    <div class="demo-copy">
-      <p>The browser UI presents a committed scan the way collectors present
-      value: a graded slab with a cert label. It stays on screen after the
-      card leaves the frame, and a session strip keeps a running total.</p>
-      <p>This panel is the app's real CSS — except the artwork slot. The repo
-      ships no card images, no scraped prices and no trained weights derived
-      from licensed checkpoints; scripts rebuild all three locally. The empty
-      pocket is the licensing policy, demonstrated.</p>
-      <p>Prices are labelled for what they are: TCGplayer's near-mint market
-      snapshot, with its age shown. A price that is three weeks old says so.</p>
-    </div>
-  </div>
-</section>
-
-<section class="wrap" id="stack">
-  <div class="sec-head">
-    <span class="tag">Stack</span>
-  </div>
-  <ul class="stack">
-    <li>Python</li><li>OpenCV</li><li>PyTorch</li><li>NVIDIA TAO · ResNet-50</li>
-    <li>ArcFace (pytorch-metric-learning)</li><li>TensorRT 8.6 · INT8 entropy calibration</li>
-    <li>WSL2 + Docker</li><li>stdlib http.server · MJPEG + SSE</li><li>pokemontcg.io</li>
-  </ul>
+<section class="binder">
+  <div class="eyebrow">This session</div>
+  <div class="pockets" id="pockets"></div>
+  <div class="binder-hint" id="binder-hint"></div>
 </section>
 
 <footer>
-  <div class="wrap">
-    <span>© 2026 Phillip Mantatsky · MIT (source only — see
-      <a href="https://github.com/philmantatsky/real-time-trading-card-recognizer/blob/master/LEGAL.md">LEGAL.md</a>)</span>
-    <span>Unaffiliated with Nintendo, Creatures, GAME FREAK or TCGplayer.</span>
-  </div>
+  <span><a href="https://github.com/philmantatsky/real-time-trading-card-recognizer">Source on GitHub</a>
+    · <a href="https://github.com/philmantatsky/real-time-trading-card-recognizer#readme">the engineering story</a></span>
+  <span>Card art © Nintendo / Creatures / GAME FREAK, served by pokemontcg.io.
+    Unaffiliated. Prices are NM market snapshots, not live quotes.</span>
 </footer>
 
+<script>
+"use strict";
+// A real session, replayed: these cards were scanned by the actual app and
+// the prices/match scores are its measurements (refresh_prices.py, 2026-08-23).
+const SESSION = [
+  { id:"neo2-31",       name:"Tyranitar",     set:"Neo Discovery",  num:"31",  total:75,
+    rarity:"Rare Holo",   price:21.47, variant:"Unlimited",     conf:0.813,
+    img:"https://images.pokemontcg.io/neo2/31.png" },
+  { id:"swshp-SWSH260", name:"Charizard V",   set:"SWSH Promos",    num:"SWSH260", total:307,
+    rarity:"Promo",       price:52.83, variant:"Holo",          conf:0.675,
+    img:"https://images.pokemontcg.io/swshp/SWSH260.png" },
+  { id:"swsh2-26",      name:"Ninetales V",   set:"Rebel Clash",    num:"26",  total:192,
+    rarity:"Rare Holo V", price:5.90,  variant:"Holo",          conf:0.367,
+    img:"https://images.pokemontcg.io/swsh2/26.png" },
+  { id:"sm11-106",      name:"Aerodactyl-GX", set:"Unified Minds",  num:"106", total:236,
+    rarity:"Rare Holo GX",price:4.31,  variant:"Holo",          conf:0.303,
+    img:"https://images.pokemontcg.io/sm11/106.png" },
+  { id:"swsh7-54",      name:"Mareep",        set:"Evolving Skies", num:"54",  total:203,
+    rarity:"Common",      price:0.24,  variant:"Reverse Holo",  conf:0.409,
+    img:"https://images.pokemontcg.io/swsh7/54.png" },
+];
+
+const $ = id => document.getElementById(id);
+const usd = n => "$" + n.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const EMPTY_POCKETS = 8;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let scanned = [];   // committed scans, oldest first
+let next = 0;
+
+function renderSlab(c) {
+  $("slab").outerHTML = `
+    <div class="slab committed" id="slab">
+      <div class="cert">
+        <div>
+          <div class="name">${c.name}</div>
+          <div class="set">${c.set} · #${c.num}/${c.total} · ${c.rarity}</div>
+        </div>
+        <div class="price">${usd(c.price)}<small>TCGplayer NM market · ${c.variant}</small></div>
+      </div>
+      <div class="art"><img src="${c.img}" alt="${c.name} card"></div>
+      <div class="provenance">
+        <span>${c.set} · ${c.num}/${c.total}</span>
+        <span>match ${c.conf.toFixed(3)}</span>
+      </div>
+    </div>`;
+}
+
+function renderBinder() {
+  $("total").textContent = usd(scanned.reduce((s, c) => s + c.price, 0));
+  const cells = scanned.slice().reverse().map((c, i) =>
+    `<div class="pocket filled" tabindex="0" role="button" title="View ${c.name}"
+          data-i="${scanned.length - 1 - i}">
+       <img src="${c.img}" alt="${c.name}"><div class="tag">${usd(c.price)}</div>
+     </div>`);
+  while (cells.length < EMPTY_POCKETS) cells.push('<div class="pocket"></div>');
+  $("pockets").innerHTML = cells.join("");
+  $("binder-hint").textContent = scanned.length
+    ? "Click a card to bring it back to the slab."
+    : "";
+}
+
+function setState(cls, html) { const s = $("state"); s.className = cls; s.innerHTML = html; }
+const voteDots = n => `<span class="votes">` +
+  Array.from({length: 7}, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("") + "</span>";
+
+function scan() {
+  const card = SESSION[next % SESSION.length];
+  next += 1;
+  const btn = $("scan"), vp = $("viewport");
+  btn.disabled = true;
+  vp.classList.add("busy");
+  setState("detect", "Card detected");
+
+  // Replay of the real confirmation mechanism: 4-of-7 frame votes.
+  let v = 0;
+  const step = () => {
+    v += 1;
+    setState("detect", "Identifying" + voteDots(v));
+    if (v < 4 && !reduced) { setTimeout(step, 160); return; }
+    vp.classList.remove("busy"); vp.classList.add("hit");
+    setState("locked", "Card identified");
+    renderSlab(card);
+    scanned.push(card);
+    renderBinder();
+    btn.disabled = false;
+    btn.textContent = "Scan the next card";
+    setTimeout(() => vp.classList.remove("hit"), 900);
+  };
+  reduced ? step() : setTimeout(step, 260);
+}
+
+$("scan").addEventListener("click", scan);
+$("pockets").addEventListener("click", e => {
+  const p = e.target.closest(".pocket.filled");
+  if (p) renderSlab(scanned[+p.dataset.i]);
+});
+$("pockets").addEventListener("keydown", e => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const p = e.target.closest(".pocket.filled");
+  if (p) { e.preventDefault(); renderSlab(scanned[+p.dataset.i]); }
+});
+renderBinder();
+</script>
 </body>
 </html>
