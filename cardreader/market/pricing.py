@@ -130,4 +130,6 @@ def summary(card: Dict) -> str:
     price = raw_price(card)
     if price is None:
         return "no price data"
-    return f"{price.format()} - {price.source}"
+    # "NM": TCGplayer's headline market price tracks near-mint sales;
+    # the app cannot judge condition, so say which condition the number is.
+    return f"{price.format()} NM - {price.source}"
